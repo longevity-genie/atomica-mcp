@@ -419,7 +419,7 @@ def get_pdb_structure_metadata(pdb_id: str) -> Optional[Dict[str, Any]]:
     """
     with start_action(action_type="get_pdb_structure_metadata", pdb_id=pdb_id) as action:
         # Get summary data from PDBe
-        url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/{pdb_id}"
+        url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/{pdb_id.lower()}"
         response = _make_request_with_error_handling(url)
 
         if response is None:
@@ -451,7 +451,7 @@ def get_pdb_structure_metadata(pdb_id: str) -> Optional[Dict[str, Any]]:
         # Get experimental data for resolution
         exp_method = metadata["experimental_method"]
         if exp_method and "NMR" not in exp_method:
-            exp_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/experiment/{pdb_id}"
+            exp_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/experiment/{pdb_id.lower()}"
             exp_response = _make_request_with_error_handling(exp_url)
 
             if exp_response is not None:
@@ -502,16 +502,22 @@ def get_complex_info(pdb_id: str, uniprot_id: str) -> Optional[ComplexInfo]:
     """
     with start_action(action_type="get_complex_info", pdb_id=pdb_id, uniprot_id=uniprot_id) as action:
         complex_info = ComplexInfo()
-        
-        # Get UniProt segments mapping
-        url = f"https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/{pdb_id}"
-        response = _make_request(url)
-        data = response.json()
-        
-        if pdb_id.lower() not in data:
+        pdb_id_lower = pdb_id.lower()
+
+        # Get UniProt segments mapping. The PDBe API is case-sensitive and
+        # expects lowercase PDB IDs in both the URL path and the response keys.
+        url = f"https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/{pdb_id_lower}"
+        response = _make_request_with_error_handling(url)
+        if response is None:
+            # No mapping for this PDB ID (404) or other HTTP error: no complex info
+            action.log(message_type="complex_info_unavailable", pdb_id=pdb_id)
             return None
-        
-        segment_data = data[pdb_id.lower()]
+        data = response.json()
+
+        if pdb_id_lower not in data:
+            return None
+
+        segment_data = data[pdb_id_lower]
         uniprot_entries = segment_data.get("UniProt", {})
         
         # Check for protein complexes/fusions
@@ -545,12 +551,12 @@ def get_complex_info(pdb_id: str, uniprot_id: str) -> Optional[ComplexInfo]:
             complex_info.protein_complex_details = complex_details
         
         # Get molecule information for ligands and nucleotides
-        mol_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/molecules/{pdb_id}"
-        mol_response = _make_request(mol_url)
-        mol_data = mol_response.json()
-        
-        if pdb_id.lower() in mol_data:
-            molecules = mol_data[pdb_id.lower()]
+        mol_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/molecules/{pdb_id_lower}"
+        mol_response = _make_request_with_error_handling(mol_url)
+        mol_data = mol_response.json() if mol_response is not None else {}
+
+        if pdb_id_lower in mol_data:
+            molecules = mol_data[pdb_id_lower]
             
             nucleotide_info = []
             ligand_info = []
@@ -676,7 +682,7 @@ def get_uniprot_mappings_sifts(pdb_id: str) -> Dict[str, Any]:
     """
     with start_action(action_type="get_uniprot_mappings_sifts", pdb_id=pdb_id) as action:
         # SIFTS REST API
-        url = f"https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/{pdb_id}"
+        url = f"https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/{pdb_id.lower()}"
         response = _make_request_with_error_handling(url)
         
         if response is None:
@@ -815,7 +821,7 @@ def resolve_uniprot_ids_with_fallbacks(pdb_id: str) -> List[str]:
         uniprot_ids = []
         
         # Strategy 1: PDBe UniProt mapping API (primary)
-        mapping_url = f"https://www.ebi.ac.uk/pdbe/api/mappings/uniprot/{pdb_id}"
+        mapping_url = f"https://www.ebi.ac.uk/pdbe/api/mappings/uniprot/{pdb_id.lower()}"
         mapping_response = _make_request_with_error_handling(mapping_url)
         
         if mapping_response is not None:
@@ -876,7 +882,7 @@ def get_pdb_metadata(pdb_id: str) -> Optional[PDBMetadata]:
     """
     with start_action(action_type="get_pdb_metadata", pdb_id=pdb_id) as action:
         # Get structure summary
-        url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/{pdb_id}"
+        url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/{pdb_id.lower()}"
         response = _make_request_with_error_handling(url)
 
         if response is None:
@@ -899,7 +905,7 @@ def get_pdb_metadata(pdb_id: str) -> Optional[PDBMetadata]:
             
         # Get organism info
         if entry_data.get("number_of_entities", {}).get("protein", 0) > 0:
-            entity_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/entities/{pdb_id}"
+            entity_url = f"https://www.ebi.ac.uk/pdbe/api/pdb/entry/entities/{pdb_id.lower()}"
             entity_response = _make_request_with_error_handling(entity_url)
 
             if entity_response is not None:
